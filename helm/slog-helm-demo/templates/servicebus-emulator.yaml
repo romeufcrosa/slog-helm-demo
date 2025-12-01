@@ -1,0 +1,150 @@
+{{- if .Values.serviceBusEmulator.enabled }}
+{{- $sbName := include "slog-helm-demo.serviceBusName" . -}}
+{{- $configName := printf "%s-config" $sbName -}}
+{{- $accept := ternary "Y" "N" .Values.serviceBusEmulator.acceptEula -}}
+{{- $secretName := .Values.serviceBusEmulator.sql.existingSecret | default (include "slog-helm-demo.serviceBusSecretName" .) -}}
+{{- if and (not .Values.serviceBusEmulator.sql.existingSecret) (not .Values.serviceBusEmulator.sql.password) }}
+{{- fail "serviceBusEmulator.sql.password must be set when no existingSecret is provided" -}}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $configName }}
+  labels:
+    {{- include "slog-helm-demo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: servicebus-emulator
+    app.kubernetes.io/name: {{ $sbName }}
+  data:
+  Config.json: |
+    {
+      "UserConfig": {
+        "Namespaces": [
+          {
+            "Name": "{{ .Values.serviceBusEmulator.namespace }}",
+            "Queues": [
+              {
+                "Name": "{{ .Values.serviceBusEmulator.queueName }}"
+              }
+            ],
+            "Topics": []
+          }
+        ],
+        "Logging": {
+          "Type": "{{ .Values.serviceBusEmulator.logging }}"
+        }
+      }
+    }
+---
+{{- if not .Values.serviceBusEmulator.sql.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secretName }}
+  labels:
+    {{- include "slog-helm-demo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: servicebus-emulator
+    app.kubernetes.io/name: {{ $sbName }}
+  type: Opaque
+  data:
+  sql-password: {{ .Values.serviceBusEmulator.sql.password | b64enc }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $sbName }}
+  labels:
+    {{- include "slog-helm-demo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: servicebus-emulator
+spec:
+  type: ClusterIP
+  ports:
+    - name: amqp
+      port: {{ .Values.serviceBusEmulator.service.amqpPort }}
+      targetPort: amqp
+    - name: health
+      port: {{ .Values.serviceBusEmulator.service.healthPort }}
+      targetPort: health
+  selector:
+    app.kubernetes.io/name: {{ $sbName }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $sbName }}
+  labels:
+    {{- include "slog-helm-demo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: servicebus-emulator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $sbName }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $sbName }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: servicebus-emulator
+    spec:
+      containers:
+        - name: emulator
+          image: {{ .Values.serviceBusEmulator.image }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: {{ .Values.serviceBusEmulator.service.amqpPort }}
+              name: amqp
+            - containerPort: {{ .Values.serviceBusEmulator.service.healthPort }}
+              name: health
+          env:
+            - name: SQL_SERVER
+              value: {{ .Values.serviceBusEmulator.sql.host | quote }}
+            - name: MSSQL_SA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: sql-password
+            - name: ACCEPT_EULA
+              value: {{ $accept | quote }}
+            {{- if .Values.serviceBusEmulator.sql.waitIntervalSeconds }}
+            - name: SQL_WAIT_INTERVAL
+              value: "{{ .Values.serviceBusEmulator.sql.waitIntervalSeconds }}"
+            {{- end }}
+          volumeMounts:
+            - name: servicebus-config
+              mountPath: /ServiceBus_Emulator/ConfigFiles/Config.json
+              subPath: Config.json
+          {{- with .Values.serviceBusEmulator.resources.emulator }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        - name: sqledge
+          image: {{ .Values.serviceBusEmulator.sqlEdgeImage }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: ACCEPT_EULA
+              value: {{ $accept | quote }}
+            - name: MSSQL_SA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: sql-password
+          ports:
+            - containerPort: 1433
+              name: sql
+          volumeMounts:
+            - name: sqledge-data
+              mountPath: /var/opt/mssql
+          {{- with .Values.serviceBusEmulator.resources.sqlEdge }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: servicebus-config
+          configMap:
+            name: {{ $configName }}
+        - name: sqledge-data
+          emptyDir: {}
+{{- end }}

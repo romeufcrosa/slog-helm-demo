@@ -1,0 +1,6 @@
+apiVersion: v2
+name: slog-helm-demo
+description: Simple Go API that uses slog and runs inside Kubernetes via Helm
+version: 0.1.0
+appVersion: "0.1.0"
+type: application

@@ -1,0 +1,69 @@
+{{- $mongoServiceName := include "slog-helm-demo.mongoName" . -}}
+{{- $mongoPort := .Values.mongo.service.port | default 27017 -}}
+{{- $defaultMongoURI := printf "mongodb://%s:%d" $mongoServiceName $mongoPort -}}
+{{- $mongoURI := .Values.env.mongo.uri | default $defaultMongoURI -}}
+{{- $serviceBusName := include "slog-helm-demo.serviceBusName" . -}}
+{{- $defaultSBConn := printf "Endpoint=sb://%s;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;" $serviceBusName -}}
+{{- $serviceBusConnectionString := .Values.env.serviceBus.connectionString | default $defaultSBConn -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "slog-helm-demo.fullname" . }}
+  labels:
+    {{- include "slog-helm-demo.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "slog-helm-demo.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "slog-helm-demo.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      {{- if .Values.podAnnotations }}
+      annotations:
+        {{- toYaml .Values.podAnnotations | nindent 8 }}
+      {{- end }}
+    spec:
+      containers:
+        - name: api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: PORT
+              value: "{{ .Values.service.port }}"
+            - name: LOG_LEVEL
+              value: {{ .Values.env.logLevel | quote }}
+            - name: PLATFORM_TID_HEADER
+              value: {{ .Values.env.platformTIDHeader | quote }}
+            - name: MONGO_URI
+              value: {{ $mongoURI | quote }}
+            - name: MONGO_DATABASE
+              value: {{ .Values.env.mongo.database | quote }}
+            - name: MONGO_COLLECTION
+              value: {{ .Values.env.mongo.collection | quote }}
+            - name: SERVICEBUS_CONNECTION_STRING
+              value: {{ $serviceBusConnectionString | quote }}
+            - name: SERVICEBUS_QUEUE
+              value: {{ .Values.env.serviceBus.queueName | quote }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}

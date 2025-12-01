@@ -1,0 +1,50 @@
+version: "3.9"
+name: slog-demo-stack
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: slog-demo-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: demo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  sqledge:
+    image: mcr.microsoft.com/azure-sql-edge:latest
+    container_name: slog-demo-sqledge
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "DevP@ssw0rd123!"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P $${MSSQL_SA_PASSWORD} -Q 'SELECT 1'\n"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - sqledge-data:/var/opt/mssql
+
+  servicebus-emulator:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    container_name: servicebus-emulator
+    restart: unless-stopped
+    depends_on:
+      - sqledge
+    environment:
+      SQL_SERVER: sqledge
+      MSSQL_SA_PASSWORD: "DevP@ssw0rd123!"
+      ACCEPT_EULA: "Y"
+      SQL_WAIT_INTERVAL: "15"
+    ports:
+      - "5672:5672"
+      - "5300:5300"
+    volumes:
+      - ./servicebus-config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+
+volumes:
+  mongo-data:
+  sqledge-data:

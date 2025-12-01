@@ -1,0 +1,57 @@
+replicaCount: 1
+
+image:
+  repository: slog-helm-demo
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+
+resources: {}
+
+env:
+  logLevel: info
+  platformTIDHeader: X-Platform-TID
+  mongo:
+    uri: ""
+    database: demo
+    collection: events
+  serviceBus:
+    connectionString: ""
+    queueName: demo-events
+
+mongo:
+  enabled: true
+  image: mongo:7
+  service:
+    port: 27017
+  initdbDatabase: demo
+  persistence:
+    enabled: false
+    storageClass: ""
+    size: 2Gi
+  resources: {}
+
+serviceBusEmulator:
+  enabled: true
+  image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+  sqlEdgeImage: mcr.microsoft.com/azure-sql-edge:latest
+  namespace: sbemulatorns
+  queueName: demo-events
+  logging: Console
+  acceptEula: true
+  sql:
+    password: DevP@ssw0rd123!
+    existingSecret: ""
+    waitIntervalSeconds: 15
+    host: localhost
+  service:
+    amqpPort: 5672
+    healthPort: 5300
+  resources:
+    emulator: {}
+    sqlEdge: {}
+
+podAnnotations: {}
