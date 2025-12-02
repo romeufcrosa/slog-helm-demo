@@ -15,9 +15,14 @@ import (
 )
 
 // UserEventConsumer pulls messages from Service Bus and projects user state into MongoDB.
+type userWriter interface {
+	Upsert(ctx context.Context, doc mongo.UserDocument) error
+}
+
+// UserEventConsumer pulls messages from Service Bus and projects user state into MongoDB.
 type UserEventConsumer struct {
 	receiver *azservicebus.Receiver
-	users    *mongo.UserRepository
+	users    userWriter
 	logger   *slog.Logger
 }
 
