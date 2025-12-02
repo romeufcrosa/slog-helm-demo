@@ -14,7 +14,7 @@ metadata:
     {{- include "slog-helm-demo.labels" . | nindent 4 }}
     app.kubernetes.io/component: servicebus-emulator
     app.kubernetes.io/name: {{ $sbName }}
-  data:
+data:
   Config.json: |
     {
       "UserConfig": {
@@ -44,8 +44,8 @@ metadata:
     {{- include "slog-helm-demo.labels" . | nindent 4 }}
     app.kubernetes.io/component: servicebus-emulator
     app.kubernetes.io/name: {{ $sbName }}
-  type: Opaque
-  data:
+type: Opaque
+data:
   sql-password: {{ .Values.serviceBusEmulator.sql.password | b64enc }}
 ---
 {{- end }}

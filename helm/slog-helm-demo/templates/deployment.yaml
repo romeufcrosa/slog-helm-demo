@@ -1,6 +1,12 @@
 {{- $mongoServiceName := include "slog-helm-demo.mongoName" . -}}
-{{- $mongoPort := .Values.mongo.service.port | default 27017 -}}
-{{- $defaultMongoURI := printf "mongodb://%s:%d" $mongoServiceName $mongoPort -}}
+{{- $mongoPort := 27017 -}}
+{{- if and (kindIs "map" .Values.mongo) (hasKey .Values.mongo "service") -}}
+  {{- $mongoService := index .Values.mongo "service" -}}
+  {{- if and (kindIs "map" $mongoService) (hasKey $mongoService "port") -}}
+    {{- $mongoPort = default 27017 (index $mongoService "port") -}}
+  {{- end -}}
+{{- end -}}
+{{- $defaultMongoURI := printf "mongodb://%s:%v" $mongoServiceName $mongoPort -}}
 {{- $mongoURI := .Values.env.mongo.uri | default $defaultMongoURI -}}
 {{- $serviceBusName := include "slog-helm-demo.serviceBusName" . -}}
 {{- $defaultSBConn := printf "Endpoint=sb://%s;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;" $serviceBusName -}}
@@ -47,6 +53,8 @@ spec:
               value: {{ .Values.env.mongo.database | quote }}
             - name: MONGO_COLLECTION
               value: {{ .Values.env.mongo.collection | quote }}
+            - name: MONGO_USER_COLLECTION
+              value: {{ .Values.env.mongo.userCollection | quote }}
             - name: SERVICEBUS_CONNECTION_STRING
               value: {{ $serviceBusConnectionString | quote }}
             - name: SERVICEBUS_QUEUE
@@ -67,3 +75,29 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+        {{- if .Values.consumer.enabled }}
+        - name: consumer
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /app/consumer
+          env:
+            - name: LOG_LEVEL
+              value: {{ .Values.env.logLevel | quote }}
+            - name: MONGO_URI
+              value: {{ $mongoURI | quote }}
+            - name: MONGO_DATABASE
+              value: {{ .Values.env.mongo.database | quote }}
+            - name: MONGO_COLLECTION
+              value: {{ .Values.env.mongo.collection | quote }}
+            - name: MONGO_USER_COLLECTION
+              value: {{ .Values.env.mongo.userCollection | quote }}
+            - name: SERVICEBUS_CONNECTION_STRING
+              value: {{ $serviceBusConnectionString | quote }}
+            - name: SERVICEBUS_QUEUE
+              value: {{ .Values.env.serviceBus.queueName | quote }}
+          {{- with .Values.consumer.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- end }}

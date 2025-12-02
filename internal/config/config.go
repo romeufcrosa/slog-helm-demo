@@ -16,9 +16,10 @@ type Config struct {
 
 // MongoConfig groups Mongo (or Cosmos Mongo API) settings.
 type MongoConfig struct {
-	URI        string
-	Database   string
-	Collection string
+	URI            string
+	Database       string
+	Collection     string
+	UserCollection string
 }
 
 // ServiceBusConfig groups Azure Service Bus settings.
@@ -34,9 +35,10 @@ func Load() (Config, error) {
 		LogLevel:          getEnv("LOG_LEVEL", "info"),
 		PlatformTIDHeader: getEnv("PLATFORM_TID_HEADER", "X-Platform-TID"),
 		Mongo: MongoConfig{
-			URI:        os.Getenv("MONGO_URI"),
-			Database:   getEnv("MONGO_DATABASE", "demo"),
-			Collection: getEnv("MONGO_COLLECTION", "events"),
+			URI:            os.Getenv("MONGO_URI"),
+			Database:       getEnv("MONGO_DATABASE", "demo"),
+			Collection:     getEnv("MONGO_COLLECTION", "events"),
+			UserCollection: getEnv("MONGO_USER_COLLECTION", "users"),
 		},
 		ServiceBus: ServiceBusConfig{
 			ConnectionString: os.Getenv("SERVICEBUS_CONNECTION_STRING"),

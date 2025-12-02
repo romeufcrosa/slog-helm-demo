@@ -4,6 +4,7 @@ This example mirrors a realistic-ish production service with a Web API, AMQP Mes
 
 * Clean architecture layers (`internal/config`, `internal/core`, `internal/infra`, `internal/httpapi`).
 * `POST /api/events` accepts JSON, generates a `platform_tid`, persists the event to MongoDB (or Cosmos Mongo API), and publishes the payload to Azure Service Bus via AMQP.
+* A background Service Bus consumer (`cmd/consumer`) runs next to the API in the same Kubernetes Pod to project `UserCreated`/`UserUpdated` events into a `users` collection.
 * Structured logging with Go 1.21+ `log/slog` includes the same `platform_tid` at every step (HTTP ingress, repository, publisher) so traces can be stitched together in Azure Monitor.
 * Still deployable to Kubernetes via Helm, but also runnable locally with Docker-only dependencies.
 
@@ -68,9 +69,17 @@ Prerequisites: Go 1.21+, Docker, and optionally [`direnv`](https://direnv.net/) 
 
 Logs emitted to stdout will now include both `request_id` and `platform_tid`, plus Mongo/Service Bus operation metadata.
 
+5. **Run the consumer (optional).** In a second terminal, start the background worker so `UserCreated`/`UserUpdated` events written to Service Bus hydrate the local `users` collection:
+
+  ```bash
+  go run ./cmd/consumer
+  ```
+
+  The process listens indefinitely and can be stopped with `Ctrl+C`.
+
 ## Container image
 
-A multi-stage `Dockerfile` (Alpine runtime) lives next to the code. Build it from the repository root:
+A multi-stage `Dockerfile` (Alpine runtime) builds both the API (`/app/server`) and the worker (`/app/consumer`) binaries so Helm can run them as sidecars. Build it from the repository root:
 
 ```bash
 docker build -t slog-helm-demo:latest -f examples/slog-helm-demo/Dockerfile examples/slog-helm-demo
@@ -96,7 +105,7 @@ helm install slog-demo ./examples/slog-helm-demo/helm/slog-helm-demo \
   --set image.tag=latest
 ```
 
-The chart now includes optional Pods for MongoDB and the Service Bus emulator. Disable them and point to external resources with values:
+The chart now runs two containers in every Pod (API + consumer) and can optionally provision MongoDB plus the Service Bus emulator. Disable the in-cluster dependencies if you want to point at managed services:
 
 ```bash
 helm install slog-demo ./examples/slog-helm-demo/helm/slog-helm-demo \
@@ -132,7 +141,8 @@ kubectl logs deployment/slog-demo-slog-helm-demo
 |------|-----|---------|-------|
 | API image | `image.repository`, `image.tag` | `slog-helm-demo`, `latest` | Point at remote registry when shipping outside of kind |
 | Logging | `env.logLevel` | `info` | `debug`, `warn`, etc. |
-| Mongo client | `env.mongo.*` | populates URI, DB, collection | Override when using managed Mongo |
+| Mongo client | `env.mongo.*` | populates URI, DB, collections | Override when using managed Mongo |
+| Consumer sidecar | `consumer.enabled` | `true` | Disable if you only need the API |
 | Mongo sidecar | `mongo.enabled` | `true` | Disable to use external Mongo; additional knobs under `mongo.*` |
 | Service Bus client | `env.serviceBus.*` | emulator defaults | Provide real namespace connection string when available |
 | Service Bus emulator | `serviceBusEmulator.enabled` | `true` | Deploys emulator + SQL Edge; disable and set `env.serviceBus.connectionString` for real SB |

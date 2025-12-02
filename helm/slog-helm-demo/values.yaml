@@ -18,9 +18,14 @@ env:
     uri: ""
     database: demo
     collection: events
+    userCollection: users
   serviceBus:
     connectionString: ""
     queueName: demo-events
+
+consumer:
+  enabled: true
+  resources: {}
 
 mongo:
   enabled: true
