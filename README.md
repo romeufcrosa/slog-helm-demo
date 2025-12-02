@@ -1,3 +1,48 @@
+## Benchmarks & SLOs
+
+Two purpose-built load drivers live under `benchmarks/` so you can validate the service against production-grade Service Level Objectives.
+
+| Surface | Tool | Default SLOs | Notes |
+|---------|------|--------------|-------|
+| HTTP API | `benchmarks/api` (Vegeta-powered) | p95 ≤ 200 ms, success ≥ 99.9% | Sustained RPS attack with customizable payload, duration, and SLO gates. |
+| Service Bus consumer | `benchmarks/consumer` | p95 projection latency ≤ 750 ms, success ≥ 99.9% | Emits `UserCreated` events, polls Mongo for projection, and enforces lag + success thresholds. |
+
+### Running the API benchmark
+
+1. Ensure the API endpoint is reachable (port-forward or load balancer). Example against a local kind port-forward:
+
+   ```bash
+   kubectl port-forward deployment/slog-demo-slog-helm-demo 8080:8080 &
+   go run ./benchmarks/api \
+     -target http://localhost:8080/api/events \
+     -rate 300 \
+     -duration 2m \
+     -slo-p95 200ms \
+     -slo-success 0.999
+   ```
+
+   The binary prints a JSON report plus `SLOs satisfied` or exits `1` listing the violated objectives. Adjust `-rate`, `-duration`, or `-payload` to model your workload.
+
+### Running the consumer benchmark
+
+1. Point the tool at the same backing services the worker uses (Mongo + Service Bus). For an in-cluster emulator exposed via port-forward:
+
+   ```bash
+   export MONGO_URI="mongodb://localhost:27017"
+   export SERVICEBUS_CONNECTION_STRING="Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+   go run ./benchmarks/consumer \
+     -servicebus-queue demo-events \
+     -samples 500 \
+     -concurrency 50 \
+     -slo-p95 750ms \
+     -slo-success 0.999
+   ```
+
+   The harness publishes synthetic `UserCreated` events, measures the time until each document appears in the `users` collection, and enforces the SLO gates. Increase `-samples` or tighten SLOs as your environment matures.
+
+> [!TIP]
+> Run `go build ./benchmarks/...` (or `go install ./benchmarks/...` onto your `$PATH`) to produce binaries you can ship into CI/CD. Both tools exit non-zero when SLOs fail, making them suitable for load-testing gates in pipelines.
+
 # slog-helm-demo
 
 This example mirrors a realistic-ish production service with a Web API, AMQP Messaging and MongoDB repository:
